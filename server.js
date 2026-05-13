@@ -2,14 +2,21 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const mysql = require("mysql2/promise");
 
 const PORT = process.env.PORT || 3000;
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, "public");
-const DB_PATH = path.join(ROOT, "data", "db.json");
+const SEED_PATH = path.join(ROOT, "data", "db.json");
 const ADMIN_USER = process.env.ADMIN_USER || "admin";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "ChangeMe2026!";
+const MYSQL_HOST = process.env.MYSQL_HOST || "localhost";
+const MYSQL_PORT = Number(process.env.MYSQL_PORT || 3306);
+const MYSQL_USER = process.env.MYSQL_USER || "root";
+const MYSQL_PASSWORD = process.env.MYSQL_PASSWORD || "";
+const MYSQL_DATABASE = process.env.MYSQL_DATABASE || "trent_robins_cc";
 const sessions = new Set();
+let pool;
 
 const mimeTypes = {
   ".html": "text/html; charset=utf-8",
@@ -23,14 +30,6 @@ const mimeTypes = {
   ".svg": "image/svg+xml",
   ".ico": "image/x-icon"
 };
-
-function readDb() {
-  return JSON.parse(fs.readFileSync(DB_PATH, "utf8"));
-}
-
-function writeDb(db) {
-  fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2));
-}
 
 function sendJson(res, status, payload) {
   res.writeHead(status, {
@@ -100,33 +99,530 @@ function eventType(date) {
   return eventDate >= today ? "upcoming" : "past";
 }
 
+function mysqlDateTime(value) {
+  if (!value) return null;
+  return new Date(value).toISOString().slice(0, 19).replace("T", " ");
+}
+
+function isoDateTime(value) {
+  if (!value) return "";
+  return new Date(value).toISOString();
+}
+
+function dateOnly(value) {
+  if (!value) return "";
+  if (typeof value === "string") return value.slice(0, 10);
+  return value.toISOString().slice(0, 10);
+}
+
+function parseGoals(value) {
+  try {
+    const goals = JSON.parse(value || "[]");
+    return Array.isArray(goals) ? goals : [];
+  } catch {
+    return [];
+  }
+}
+
+function quoteIdentifier(identifier) {
+  if (!/^[A-Za-z0-9_]+$/.test(identifier)) {
+    throw new Error("MYSQL_DATABASE can only contain letters, numbers, and underscores.");
+  }
+  return `\`${identifier}\``;
+}
+
+function readSeedData() {
+  if (!fs.existsSync(SEED_PATH)) {
+    return {
+      site: {
+        clubName: "Trent Robins Cricket Club",
+        tagline: "Built on pride, discipline, and community cricket.",
+        email: "info@trentrobinscc.co.uk",
+        phone: "+44 7000 000000",
+        address: "Trent Robins Cricket Ground, Nottingham, United Kingdom",
+        vision: "To become a respected community cricket club where players, families, and supporters grow together through sport.",
+        mission: "To provide inclusive coaching, competitive cricket, memorable events, and a strong club culture for every member.",
+        goals: [
+          "Develop junior and senior players through structured coaching.",
+          "Host high-quality fixtures, tournaments, and social events.",
+          "Grow membership with a transparent approval and payment process.",
+          "Create a welcoming environment for players, volunteers, and families."
+        ],
+        about: "Trent Robins Cricket Club brings together passionate cricketers and supporters with a shared love of the game."
+      },
+      events: [],
+      gallery: [],
+      memberships: [],
+      contacts: []
+    };
+  }
+  return JSON.parse(fs.readFileSync(SEED_PATH, "utf8"));
+}
+
+async function initializeDatabase() {
+  const serverConnection = await mysql.createConnection({
+    host: MYSQL_HOST,
+    port: MYSQL_PORT,
+    user: MYSQL_USER,
+    password: MYSQL_PASSWORD,
+    multipleStatements: false
+  });
+  await serverConnection.query(
+    `CREATE DATABASE IF NOT EXISTS ${quoteIdentifier(MYSQL_DATABASE)} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`
+  );
+  await serverConnection.end();
+
+  pool = mysql.createPool({
+    host: MYSQL_HOST,
+    port: MYSQL_PORT,
+    user: MYSQL_USER,
+    password: MYSQL_PASSWORD,
+    database: MYSQL_DATABASE,
+    waitForConnections: true,
+    connectionLimit: 10,
+    namedPlaceholders: false,
+    dateStrings: false
+  });
+
+  await ensureSchema();
+  await seedIfEmpty();
+}
+
+async function ensureSchema() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS site (
+      id TINYINT NOT NULL PRIMARY KEY,
+      club_name VARCHAR(180) NOT NULL,
+      tagline TEXT,
+      email VARCHAR(180),
+      phone VARCHAR(80),
+      address TEXT,
+      vision TEXT,
+      mission TEXT,
+      goals_json LONGTEXT NOT NULL,
+      about TEXT,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS events (
+      id VARCHAR(80) NOT NULL PRIMARY KEY,
+      title VARCHAR(220) NOT NULL,
+      event_date DATE NOT NULL,
+      event_time VARCHAR(10),
+      location VARCHAR(220) NOT NULL,
+      summary TEXT,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS gallery (
+      id VARCHAR(80) NOT NULL PRIMARY KEY,
+      title VARCHAR(220) NOT NULL,
+      category VARCHAR(80) NOT NULL DEFAULT 'general',
+      event_id VARCHAR(80),
+      image LONGTEXT NOT NULL,
+      uploaded_at DATETIME NOT NULL
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS memberships (
+      id VARCHAR(80) NOT NULL PRIMARY KEY,
+      name VARCHAR(180) NOT NULL,
+      email VARCHAR(180) NOT NULL,
+      phone VARCHAR(80) NOT NULL,
+      age_group VARCHAR(80),
+      membership_type VARCHAR(120) NOT NULL,
+      cricket_role VARCHAR(160),
+      message TEXT,
+      status VARCHAR(40) NOT NULL DEFAULT 'pending',
+      submitted_at DATETIME NOT NULL,
+      approved_at DATETIME NULL,
+      receipt_file LONGTEXT NULL,
+      receipt_file_name VARCHAR(220) NULL,
+      receipt_uploaded_at DATETIME NULL,
+      admin_notes TEXT
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS contacts (
+      id VARCHAR(80) NOT NULL PRIMARY KEY,
+      name VARCHAR(180) NOT NULL,
+      email VARCHAR(180) NOT NULL,
+      phone VARCHAR(80),
+      subject VARCHAR(220),
+      message TEXT NOT NULL,
+      submitted_at DATETIME NOT NULL,
+      status VARCHAR(40) NOT NULL DEFAULT 'new'
+    )
+  `);
+}
+
+async function seedIfEmpty() {
+  const seed = readSeedData();
+  const [[siteCount]] = await pool.query("SELECT COUNT(*) AS count FROM site");
+  if (siteCount.count === 0) {
+    await upsertSite(seed.site);
+  }
+
+  const [[eventCount]] = await pool.query("SELECT COUNT(*) AS count FROM events");
+  if (eventCount.count === 0) {
+    for (const event of seed.events || []) {
+      await insertEvent(event);
+    }
+  }
+
+  const [[galleryCount]] = await pool.query("SELECT COUNT(*) AS count FROM gallery");
+  if (galleryCount.count === 0) {
+    for (const item of seed.gallery || []) {
+      await insertGallery(item);
+    }
+  }
+
+  const [[memberCount]] = await pool.query("SELECT COUNT(*) AS count FROM memberships");
+  if (memberCount.count === 0) {
+    for (const membership of seed.memberships || []) {
+      await insertMembership(membership);
+    }
+  }
+
+  const [[contactCount]] = await pool.query("SELECT COUNT(*) AS count FROM contacts");
+  if (contactCount.count === 0) {
+    for (const contact of seed.contacts || []) {
+      await insertContact(contact);
+    }
+  }
+}
+
+function mapSite(row) {
+  return {
+    clubName: row.club_name,
+    tagline: row.tagline || "",
+    email: row.email || "",
+    phone: row.phone || "",
+    address: row.address || "",
+    vision: row.vision || "",
+    mission: row.mission || "",
+    goals: parseGoals(row.goals_json),
+    about: row.about || ""
+  };
+}
+
+function mapEvent(row) {
+  const date = dateOnly(row.event_date);
+  return {
+    id: row.id,
+    title: row.title,
+    date,
+    time: row.event_time || "",
+    location: row.location,
+    type: eventType(date),
+    summary: row.summary || ""
+  };
+}
+
+function mapGallery(row) {
+  return {
+    id: row.id,
+    title: row.title,
+    category: row.category || "general",
+    eventId: row.event_id || "",
+    image: row.image,
+    uploadedAt: isoDateTime(row.uploaded_at)
+  };
+}
+
+function mapMembership(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    phone: row.phone,
+    ageGroup: row.age_group || "",
+    membershipType: row.membership_type,
+    cricketRole: row.cricket_role || "",
+    message: row.message || "",
+    status: row.status,
+    submittedAt: isoDateTime(row.submitted_at),
+    approvedAt: isoDateTime(row.approved_at),
+    receipt: row.receipt_file
+      ? {
+          file: row.receipt_file,
+          fileName: row.receipt_file_name || "treasurer-receipt",
+          uploadedAt: isoDateTime(row.receipt_uploaded_at)
+        }
+      : null,
+    adminNotes: row.admin_notes || ""
+  };
+}
+
+function mapContact(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    phone: row.phone || "",
+    subject: row.subject || "",
+    message: row.message,
+    submittedAt: isoDateTime(row.submitted_at),
+    status: row.status
+  };
+}
+
+async function getSite() {
+  const [rows] = await pool.query("SELECT * FROM site WHERE id = 1");
+  return rows[0] ? mapSite(rows[0]) : mapSite({ club_name: "Trent Robins Cricket Club", goals_json: "[]" });
+}
+
+async function upsertSite(site) {
+  const nextSite = {
+    clubName: cleanString(site.clubName) || "Trent Robins Cricket Club",
+    tagline: cleanString(site.tagline),
+    email: cleanString(site.email),
+    phone: cleanString(site.phone),
+    address: cleanString(site.address),
+    vision: cleanString(site.vision),
+    mission: cleanString(site.mission),
+    about: cleanString(site.about),
+    goals: Array.isArray(site.goals) ? site.goals.map(cleanString).filter(Boolean) : []
+  };
+  await pool.query(
+    `INSERT INTO site (id, club_name, tagline, email, phone, address, vision, mission, goals_json, about)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE
+      club_name = VALUES(club_name),
+      tagline = VALUES(tagline),
+      email = VALUES(email),
+      phone = VALUES(phone),
+      address = VALUES(address),
+      vision = VALUES(vision),
+      mission = VALUES(mission),
+      goals_json = VALUES(goals_json),
+      about = VALUES(about)`,
+    [
+      nextSite.clubName,
+      nextSite.tagline,
+      nextSite.email,
+      nextSite.phone,
+      nextSite.address,
+      nextSite.vision,
+      nextSite.mission,
+      JSON.stringify(nextSite.goals),
+      nextSite.about
+    ]
+  );
+  return nextSite;
+}
+
+async function getEvents(order = "ASC") {
+  const direction = order === "DESC" ? "DESC" : "ASC";
+  const [rows] = await pool.query(`SELECT * FROM events ORDER BY event_date ${direction}, event_time ${direction}`);
+  return rows.map(mapEvent);
+}
+
+async function getEventById(id) {
+  const [rows] = await pool.query("SELECT * FROM events WHERE id = ?", [id]);
+  return rows[0] ? mapEvent(rows[0]) : null;
+}
+
+async function insertEvent(event) {
+  const item = {
+    id: event.id || slug("event"),
+    title: cleanString(event.title),
+    date: cleanString(event.date),
+    time: cleanString(event.time),
+    location: cleanString(event.location),
+    summary: cleanString(event.summary)
+  };
+  await pool.query(
+    "INSERT INTO events (id, title, event_date, event_time, location, summary) VALUES (?, ?, ?, ?, ?, ?)",
+    [item.id, item.title, item.date, item.time, item.location, item.summary]
+  );
+  return { ...item, type: eventType(item.date) };
+}
+
+async function updateEvent(id, body) {
+  const current = await getEventById(id);
+  if (!current) return null;
+  const event = {
+    id,
+    title: cleanString(body.title) || current.title,
+    date: cleanString(body.date) || current.date,
+    time: cleanString(body.time),
+    location: cleanString(body.location) || current.location,
+    summary: cleanString(body.summary)
+  };
+  await pool.query(
+    "UPDATE events SET title = ?, event_date = ?, event_time = ?, location = ?, summary = ? WHERE id = ?",
+    [event.title, event.date, event.time, event.location, event.summary, id]
+  );
+  return { ...event, type: eventType(event.date) };
+}
+
+async function deleteEvent(id) {
+  const [result] = await pool.query("DELETE FROM events WHERE id = ?", [id]);
+  return result.affectedRows > 0;
+}
+
+async function getGallery() {
+  const [rows] = await pool.query("SELECT * FROM gallery ORDER BY uploaded_at DESC");
+  return rows.map(mapGallery);
+}
+
+async function insertGallery(item) {
+  const galleryItem = {
+    id: item.id || slug("gallery"),
+    title: cleanString(item.title),
+    category: cleanString(item.category) || "general",
+    eventId: cleanString(item.eventId),
+    image: cleanString(item.image),
+    uploadedAt: item.uploadedAt || new Date().toISOString()
+  };
+  await pool.query(
+    "INSERT INTO gallery (id, title, category, event_id, image, uploaded_at) VALUES (?, ?, ?, ?, ?, ?)",
+    [
+      galleryItem.id,
+      galleryItem.title,
+      galleryItem.category,
+      galleryItem.eventId || null,
+      galleryItem.image,
+      mysqlDateTime(galleryItem.uploadedAt)
+    ]
+  );
+  return galleryItem;
+}
+
+async function deleteGallery(id) {
+  const [result] = await pool.query("DELETE FROM gallery WHERE id = ?", [id]);
+  return result.affectedRows > 0;
+}
+
+async function getMemberships() {
+  const [rows] = await pool.query("SELECT * FROM memberships ORDER BY submitted_at DESC");
+  return rows.map(mapMembership);
+}
+
+async function getMembershipById(id) {
+  const [rows] = await pool.query("SELECT * FROM memberships WHERE id = ?", [id]);
+  return rows[0] ? mapMembership(rows[0]) : null;
+}
+
+async function insertMembership(membership) {
+  const item = {
+    id: membership.id || slug("member"),
+    name: cleanString(membership.name),
+    email: cleanString(membership.email),
+    phone: cleanString(membership.phone),
+    ageGroup: cleanString(membership.ageGroup),
+    membershipType: cleanString(membership.membershipType),
+    cricketRole: cleanString(membership.cricketRole),
+    message: cleanString(membership.message),
+    status: cleanString(membership.status) || "pending",
+    submittedAt: membership.submittedAt || new Date().toISOString(),
+    approvedAt: membership.approvedAt || "",
+    receipt: membership.receipt || null,
+    adminNotes: cleanString(membership.adminNotes)
+  };
+  await pool.query(
+    `INSERT INTO memberships
+      (id, name, email, phone, age_group, membership_type, cricket_role, message, status, submitted_at, approved_at, receipt_file, receipt_file_name, receipt_uploaded_at, admin_notes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      item.id,
+      item.name,
+      item.email,
+      item.phone,
+      item.ageGroup,
+      item.membershipType,
+      item.cricketRole,
+      item.message,
+      item.status,
+      mysqlDateTime(item.submittedAt),
+      item.approvedAt ? mysqlDateTime(item.approvedAt) : null,
+      item.receipt ? item.receipt.file : null,
+      item.receipt ? item.receipt.fileName : null,
+      item.receipt ? mysqlDateTime(item.receipt.uploadedAt || new Date().toISOString()) : null,
+      item.adminNotes
+    ]
+  );
+  return item;
+}
+
+async function updateMembershipStatus(id, status, adminNotes) {
+  const current = await getMembershipById(id);
+  if (!current) return null;
+  const approvedAt = status === "approved_pending_receipt" && !current.approvedAt ? new Date().toISOString() : current.approvedAt;
+  await pool.query(
+    "UPDATE memberships SET status = ?, admin_notes = ?, approved_at = ? WHERE id = ?",
+    [status, cleanString(adminNotes), approvedAt ? mysqlDateTime(approvedAt) : null, id]
+  );
+  return getMembershipById(id);
+}
+
+async function updateMembershipReceipt(id, receipt) {
+  const current = await getMembershipById(id);
+  if (!current) return null;
+  await pool.query(
+    "UPDATE memberships SET status = 'completed', receipt_file = ?, receipt_file_name = ?, receipt_uploaded_at = ? WHERE id = ?",
+    [receipt.file, receipt.fileName, mysqlDateTime(receipt.uploadedAt), id]
+  );
+  return getMembershipById(id);
+}
+
+async function getContacts() {
+  const [rows] = await pool.query("SELECT * FROM contacts ORDER BY submitted_at DESC");
+  return rows.map(mapContact);
+}
+
+async function getContactById(id) {
+  const [rows] = await pool.query("SELECT * FROM contacts WHERE id = ?", [id]);
+  return rows[0] ? mapContact(rows[0]) : null;
+}
+
+async function insertContact(contact) {
+  const item = {
+    id: contact.id || slug("contact"),
+    name: cleanString(contact.name),
+    email: cleanString(contact.email),
+    phone: cleanString(contact.phone),
+    subject: cleanString(contact.subject),
+    message: cleanString(contact.message),
+    submittedAt: contact.submittedAt || new Date().toISOString(),
+    status: cleanString(contact.status) || "new"
+  };
+  await pool.query(
+    "INSERT INTO contacts (id, name, email, phone, subject, message, submitted_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    [item.id, item.name, item.email, item.phone, item.subject, item.message, mysqlDateTime(item.submittedAt), item.status]
+  );
+  return item;
+}
+
+async function updateContactStatus(id, status) {
+  const current = await getContactById(id);
+  if (!current) return null;
+  await pool.query("UPDATE contacts SET status = ? WHERE id = ?", [cleanString(status) || current.status, id]);
+  return getContactById(id);
+}
+
 async function handleApi(req, res, pathname) {
   try {
     if (req.method === "GET" && pathname === "/api/site") {
-      const db = readDb();
-      sendJson(res, 200, { site: db.site });
+      sendJson(res, 200, { site: await getSite() });
       return;
     }
 
     if (req.method === "GET" && pathname === "/api/events") {
-      const db = readDb();
-      const events = db.events
-        .map(event => ({ ...event, type: eventType(event.date) }))
-        .sort((a, b) => new Date(a.date) - new Date(b.date));
-      sendJson(res, 200, { events });
+      sendJson(res, 200, { events: await getEvents("ASC") });
       return;
     }
 
     if (req.method === "GET" && pathname === "/api/gallery") {
-      const db = readDb();
-      const gallery = [...db.gallery].sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt));
-      sendJson(res, 200, { gallery });
+      sendJson(res, 200, { gallery: await getGallery() });
       return;
     }
 
     if (req.method === "POST" && pathname === "/api/memberships") {
       const body = await readBody(req);
-      const db = readDb();
       const membership = {
         id: slug("member"),
         name: cleanString(body.name),
@@ -146,15 +642,13 @@ async function handleApi(req, res, pathname) {
         sendError(res, 400, "Name, email, phone, and membership type are required.");
         return;
       }
-      db.memberships.unshift(membership);
-      writeDb(db);
+      await insertMembership(membership);
       sendJson(res, 201, { membership: publicMembership(membership) });
       return;
     }
 
     if (req.method === "POST" && pathname === "/api/contact") {
       const body = await readBody(req);
-      const db = readDb();
       const contact = {
         id: slug("contact"),
         name: cleanString(body.name),
@@ -169,8 +663,7 @@ async function handleApi(req, res, pathname) {
         sendError(res, 400, "Name, email, and message are required.");
         return;
       }
-      db.contacts.unshift(contact);
-      writeDb(db);
+      await insertContact(contact);
       sendJson(res, 201, { contact });
       return;
     }
@@ -193,24 +686,25 @@ async function handleApi(req, res, pathname) {
 
     if (pathname.startsWith("/api/admin/")) {
       if (!requireAdmin(req, res)) return;
-      const db = readDb();
 
       if (req.method === "GET" && pathname === "/api/admin/dashboard") {
-        sendJson(res, 200, {
-          site: db.site,
-          events: db.events,
-          gallery: db.gallery,
-          memberships: db.memberships,
-          contacts: db.contacts
-        });
+        const [site, events, gallery, memberships, contacts] = await Promise.all([
+          getSite(),
+          getEvents("DESC"),
+          getGallery(),
+          getMemberships(),
+          getContacts()
+        ]);
+        sendJson(res, 200, { site, events, gallery, memberships, contacts });
         return;
       }
 
       if (req.method === "PUT" && pathname === "/api/admin/site") {
         const body = await readBody(req);
-        db.site = {
-          ...db.site,
-          clubName: cleanString(body.clubName) || db.site.clubName,
+        const current = await getSite();
+        const site = await upsertSite({
+          ...current,
+          clubName: cleanString(body.clubName) || current.clubName,
           tagline: cleanString(body.tagline),
           email: cleanString(body.email),
           phone: cleanString(body.phone),
@@ -218,10 +712,9 @@ async function handleApi(req, res, pathname) {
           vision: cleanString(body.vision),
           mission: cleanString(body.mission),
           about: cleanString(body.about),
-          goals: Array.isArray(body.goals) ? body.goals.map(cleanString).filter(Boolean) : db.site.goals
-        };
-        writeDb(db);
-        sendJson(res, 200, { site: db.site });
+          goals: Array.isArray(body.goals) ? body.goals.map(cleanString).filter(Boolean) : current.goals
+        });
+        sendJson(res, 200, { site });
         return;
       }
 
@@ -233,41 +726,31 @@ async function handleApi(req, res, pathname) {
           date: cleanString(body.date),
           time: cleanString(body.time),
           location: cleanString(body.location),
-          type: eventType(body.date),
           summary: cleanString(body.summary)
         };
         if (!event.title || !event.date || !event.location) {
           sendError(res, 400, "Event title, date, and location are required.");
           return;
         }
-        db.events.unshift(event);
-        writeDb(db);
-        sendJson(res, 201, { event });
+        await insertEvent(event);
+        sendJson(res, 201, { event: { ...event, type: eventType(event.date) } });
         return;
       }
 
       const eventMatch = pathname.match(/^\/api\/admin\/events\/([^/]+)$/);
       if (eventMatch) {
-        const event = db.events.find(item => item.id === eventMatch[1]);
+        const event = await getEventById(eventMatch[1]);
         if (!event) {
           sendError(res, 404, "Event not found.");
           return;
         }
         if (req.method === "PUT") {
           const body = await readBody(req);
-          event.title = cleanString(body.title) || event.title;
-          event.date = cleanString(body.date) || event.date;
-          event.time = cleanString(body.time);
-          event.location = cleanString(body.location) || event.location;
-          event.summary = cleanString(body.summary);
-          event.type = eventType(event.date);
-          writeDb(db);
-          sendJson(res, 200, { event });
+          sendJson(res, 200, { event: await updateEvent(event.id, body) });
           return;
         }
         if (req.method === "DELETE") {
-          db.events = db.events.filter(item => item.id !== event.id);
-          writeDb(db);
+          await deleteEvent(event.id);
           sendJson(res, 200, { ok: true });
           return;
         }
@@ -288,21 +771,18 @@ async function handleApi(req, res, pathname) {
           sendError(res, 400, "Gallery title and image upload are required.");
           return;
         }
-        db.gallery.unshift(galleryItem);
-        writeDb(db);
+        await insertGallery(galleryItem);
         sendJson(res, 201, { galleryItem });
         return;
       }
 
       const galleryMatch = pathname.match(/^\/api\/admin\/gallery\/([^/]+)$/);
       if (galleryMatch && req.method === "DELETE") {
-        const before = db.gallery.length;
-        db.gallery = db.gallery.filter(item => item.id !== galleryMatch[1]);
-        if (before === db.gallery.length) {
+        const deleted = await deleteGallery(galleryMatch[1]);
+        if (!deleted) {
           sendError(res, 404, "Gallery image not found.");
           return;
         }
-        writeDb(db);
         sendJson(res, 200, { ok: true });
         return;
       }
@@ -310,23 +790,17 @@ async function handleApi(req, res, pathname) {
       const memberStatusMatch = pathname.match(/^\/api\/admin\/memberships\/([^/]+)\/status$/);
       if (memberStatusMatch && req.method === "PUT") {
         const body = await readBody(req);
-        const membership = db.memberships.find(item => item.id === memberStatusMatch[1]);
-        if (!membership) {
-          sendError(res, 404, "Membership application not found.");
-          return;
-        }
         const allowed = ["pending", "approved_pending_receipt", "completed", "rejected"];
         const status = cleanString(body.status);
         if (!allowed.includes(status)) {
           sendError(res, 400, "Invalid membership status.");
           return;
         }
-        membership.status = status;
-        membership.adminNotes = cleanString(body.adminNotes);
-        if (status === "approved_pending_receipt" && !membership.approvedAt) {
-          membership.approvedAt = new Date().toISOString();
+        const membership = await updateMembershipStatus(memberStatusMatch[1], status, body.adminNotes);
+        if (!membership) {
+          sendError(res, 404, "Membership application not found.");
+          return;
         }
-        writeDb(db);
         sendJson(res, 200, { membership });
         return;
       }
@@ -334,22 +808,19 @@ async function handleApi(req, res, pathname) {
       const memberReceiptMatch = pathname.match(/^\/api\/admin\/memberships\/([^/]+)\/receipt$/);
       if (memberReceiptMatch && req.method === "PUT") {
         const body = await readBody(req);
-        const membership = db.memberships.find(item => item.id === memberReceiptMatch[1]);
-        if (!membership) {
-          sendError(res, 404, "Membership application not found.");
-          return;
-        }
         if (!cleanString(body.file).startsWith("data:")) {
           sendError(res, 400, "Receipt upload is required.");
           return;
         }
-        membership.receipt = {
+        const membership = await updateMembershipReceipt(memberReceiptMatch[1], {
           file: body.file,
           fileName: cleanString(body.fileName) || "treasurer-receipt",
           uploadedAt: new Date().toISOString()
-        };
-        membership.status = "completed";
-        writeDb(db);
+        });
+        if (!membership) {
+          sendError(res, 404, "Membership application not found.");
+          return;
+        }
         sendJson(res, 200, { membership });
         return;
       }
@@ -357,13 +828,11 @@ async function handleApi(req, res, pathname) {
       const contactMatch = pathname.match(/^\/api\/admin\/contacts\/([^/]+)$/);
       if (contactMatch && req.method === "PUT") {
         const body = await readBody(req);
-        const contact = db.contacts.find(item => item.id === contactMatch[1]);
+        const contact = await updateContactStatus(contactMatch[1], body.status);
         if (!contact) {
           sendError(res, 404, "Contact message not found.");
           return;
         }
-        contact.status = cleanString(body.status) || contact.status;
-        writeDb(db);
         sendJson(res, 200, { contact });
         return;
       }
@@ -402,7 +871,16 @@ const server = http.createServer((req, res) => {
   serveStatic(req, res, url.pathname);
 });
 
-server.listen(PORT, () => {
-  console.log(`Trent Robins Cricket Club site running at http://localhost:${PORT}`);
-  console.log(`Admin login: ${ADMIN_USER} / ${ADMIN_PASSWORD}`);
-});
+initializeDatabase()
+  .then(() => {
+    server.listen(PORT, () => {
+      console.log(`Trent Robins Cricket Club site running at http://localhost:${PORT}`);
+      console.log(`MySQL database: ${MYSQL_DATABASE} on ${MYSQL_HOST}:${MYSQL_PORT}`);
+      console.log(`Admin login: ${ADMIN_USER} / ${ADMIN_PASSWORD}`);
+    });
+  })
+  .catch(error => {
+    console.error("Unable to start because MySQL is not ready.");
+    console.error(error.message);
+    process.exit(1);
+  });
