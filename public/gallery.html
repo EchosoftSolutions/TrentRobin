@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Trent Robins Cricket Club photo gallery with general and event-wise images.">
+    <title>Gallery | Trent Robins Cricket Club</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="Trent Robins home">
+        <img src="/assets/trent-robins-logo.jpeg" alt="Trent Robins Cricket Club logo">
+        <span>Trent Robins</span>
+      </a>
+      <button class="nav-toggle" type="button" aria-label="Open navigation" aria-expanded="false">Menu</button>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="/">Home</a>
+        <a href="/about.html">About</a>
+        <a href="/events.html">Events</a>
+        <a href="/gallery.html">Gallery</a>
+        <a href="/membership.html">Membership</a>
+        <a href="/contact.html">Contact</a>
+        <a href="/privacy.html">Privacy</a>
+        <a class="admin-link" href="/admin.html">Admin</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="page-section page-hero">
+        <p class="eyebrow">Club moments</p>
+        <h1>General and event-wise gallery images uploaded from admin.</h1>
+      </section>
+
+      <section class="page-section gallery-section">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Photo gallery</p>
+            <h2>Gallery</h2>
+          </div>
+          <select id="galleryFilter" aria-label="Filter gallery">
+            <option value="all">All photos</option>
+            <option value="general">General</option>
+            <option value="event">Event wise</option>
+          </select>
+        </div>
+        <div id="galleryGrid" class="gallery-grid"></div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <img src="/assets/trent-robins-logo.jpeg" alt="">
+      <p>Trent Robins Cricket Club</p>
+      <a href="/admin.html">Admin panel</a>
+    </footer>
+
+    <script src="/app.js"></script>
+  </body>
+</html>

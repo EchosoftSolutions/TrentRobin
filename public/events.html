@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Past and upcoming Trent Robins Cricket Club events.">
+    <title>Events | Trent Robins Cricket Club</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="Trent Robins home">
+        <img src="/assets/trent-robins-logo.jpeg" alt="Trent Robins Cricket Club logo">
+        <span>Trent Robins</span>
+      </a>
+      <button class="nav-toggle" type="button" aria-label="Open navigation" aria-expanded="false">Menu</button>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="/">Home</a>
+        <a href="/about.html">About</a>
+        <a href="/events.html">Events</a>
+        <a href="/gallery.html">Gallery</a>
+        <a href="/membership.html">Membership</a>
+        <a href="/contact.html">Contact</a>
+        <a href="/privacy.html">Privacy</a>
+        <a class="admin-link" href="/admin.html">Admin</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="page-section page-hero">
+        <p class="eyebrow">Fixtures and club days</p>
+        <h1>Past and upcoming events, managed from the admin panel.</h1>
+      </section>
+
+      <section class="page-section">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Event calendar</p>
+            <h2>Events</h2>
+          </div>
+          <div class="segmented" role="tablist" aria-label="Event filter">
+            <button class="active" type="button" data-event-filter="all">All</button>
+            <button type="button" data-event-filter="upcoming">Upcoming</button>
+            <button type="button" data-event-filter="past">Past</button>
+          </div>
+        </div>
+        <div id="eventsList" class="event-list"></div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <img src="/assets/trent-robins-logo.jpeg" alt="">
+      <p>Trent Robins Cricket Club</p>
+      <a href="/admin.html">Admin panel</a>
+    </footer>
+
+    <script src="/app.js"></script>
+  </body>
+</html>

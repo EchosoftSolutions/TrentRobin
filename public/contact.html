@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Contact Trent Robins Cricket Club.">
+    <title>Contact | Trent Robins Cricket Club</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="Trent Robins home">
+        <img src="/assets/trent-robins-logo.jpeg" alt="Trent Robins Cricket Club logo">
+        <span>Trent Robins</span>
+      </a>
+      <button class="nav-toggle" type="button" aria-label="Open navigation" aria-expanded="false">Menu</button>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="/">Home</a>
+        <a href="/about.html">About</a>
+        <a href="/events.html">Events</a>
+        <a href="/gallery.html">Gallery</a>
+        <a href="/membership.html">Membership</a>
+        <a href="/contact.html">Contact</a>
+        <a href="/privacy.html">Privacy</a>
+        <a class="admin-link" href="/admin.html">Admin</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="page-section page-hero">
+        <p class="eyebrow">Talk to us</p>
+        <h1>Contact the club for membership, events, and general enquiries.</h1>
+      </section>
+
+      <section class="page-section contact-section">
+        <div>
+          <p class="eyebrow">Club details</p>
+          <h2>Contact</h2>
+          <div class="contact-details">
+            <p><strong>Email</strong><span id="clubEmail"></span></p>
+            <p><strong>Phone</strong><span id="clubPhone"></span></p>
+            <p><strong>Address</strong><span id="clubAddress"></span></p>
+          </div>
+        </div>
+        <form id="contactForm" class="panel-form">
+          <label>Name<input name="name" required></label>
+          <label>Email<input name="email" type="email" required></label>
+          <label>Phone<input name="phone"></label>
+          <label>Subject<input name="subject"></label>
+          <label class="full">Message<textarea name="message" rows="5" required></textarea></label>
+          <button class="button primary" type="submit">Send Message</button>
+          <p id="contactMessage" class="form-message" role="status"></p>
+        </form>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <img src="/assets/trent-robins-logo.jpeg" alt="">
+      <p>Trent Robins Cricket Club</p>
+      <a href="/admin.html">Admin panel</a>
+    </footer>
+
+    <script src="/app.js"></script>
+  </body>
+</html>

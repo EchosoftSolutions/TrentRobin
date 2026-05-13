@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Apply for Trent Robins Cricket Club membership.">
+    <title>Membership | Trent Robins Cricket Club</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="Trent Robins home">
+        <img src="/assets/trent-robins-logo.jpeg" alt="Trent Robins Cricket Club logo">
+        <span>Trent Robins</span>
+      </a>
+      <button class="nav-toggle" type="button" aria-label="Open navigation" aria-expanded="false">Menu</button>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="/">Home</a>
+        <a href="/about.html">About</a>
+        <a href="/events.html">Events</a>
+        <a href="/gallery.html">Gallery</a>
+        <a href="/membership.html">Membership</a>
+        <a href="/contact.html">Contact</a>
+        <a href="/privacy.html">Privacy</a>
+        <a class="admin-link" href="/admin.html">Admin</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="page-section page-hero">
+        <p class="eyebrow">Join the club</p>
+        <h1>Submit your membership application for admin approval.</h1>
+      </section>
+
+      <section class="page-section form-section">
+        <div>
+          <p class="eyebrow">Application process</p>
+          <h2>Membership Application</h2>
+          <p>Submit your details for admin review. Once approved, the treasurer receipt can be attached from the admin panel to complete the process.</p>
+        </div>
+        <form id="membershipForm" class="panel-form">
+          <label>Name<input name="name" required></label>
+          <label>Email<input name="email" type="email" required></label>
+          <label>Phone<input name="phone" required></label>
+          <label>Age group
+            <select name="ageGroup">
+              <option>Adult</option>
+              <option>Junior</option>
+              <option>Family</option>
+            </select>
+          </label>
+          <label>Membership type
+            <select name="membershipType" required>
+              <option value="">Select membership</option>
+              <option>Playing Member</option>
+              <option>Junior Player</option>
+              <option>Social Member</option>
+              <option>Volunteer</option>
+            </select>
+          </label>
+          <label>Cricket role<input name="cricketRole" placeholder="Batter, bowler, all-rounder, supporter"></label>
+          <label class="full">Message<textarea name="message" rows="4" placeholder="Tell us briefly about your cricket interest"></textarea></label>
+          <button class="button primary" type="submit">Submit Application</button>
+          <p id="membershipMessage" class="form-message" role="status"></p>
+        </form>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <img src="/assets/trent-robins-logo.jpeg" alt="">
+      <p>Trent Robins Cricket Club</p>
+      <a href="/admin.html">Admin panel</a>
+    </footer>
+
+    <script src="/app.js"></script>
+  </body>
+</html>

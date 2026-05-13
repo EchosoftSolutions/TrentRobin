@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Trent Robins Admin</title>
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/admin.css">
+  </head>
+  <body class="admin-body">
+    <main class="admin-shell">
+      <aside class="admin-sidebar">
+        <a class="brand" href="/">
+          <img src="/assets/trent-robins-logo.jpeg" alt="Trent Robins logo">
+          <span>Club Admin</span>
+        </a>
+        <nav class="admin-tabs" aria-label="Admin sections">
+          <button class="active" type="button" data-tab="overview">Overview</button>
+          <button type="button" data-tab="site">Club Info</button>
+          <button type="button" data-tab="events">Events</button>
+          <button type="button" data-tab="gallery">Gallery</button>
+          <button type="button" data-tab="memberships">Memberships</button>
+          <button type="button" data-tab="contacts">Contacts</button>
+        </nav>
+        <a class="view-site" href="/">View website</a>
+      </aside>
+
+      <section class="admin-main">
+        <section id="loginPanel" class="login-panel">
+          <form id="loginForm" class="admin-form auth-form">
+            <img src="/assets/trent-robins-logo.jpeg" alt="">
+            <h1>Admin Login</h1>
+            <label>Username<input name="username" value="admin" autocomplete="username" required></label>
+            <label>Password<input name="password" type="password" value="ChangeMe2026!" autocomplete="current-password" required></label>
+            <button class="button primary" type="submit">Login</button>
+            <p id="loginMessage" role="status"></p>
+          </form>
+        </section>
+
+        <section id="dashboardPanel" class="dashboard-panel" hidden>
+          <header class="admin-topbar">
+            <div>
+              <p class="eyebrow">Trent Robins</p>
+              <h1 id="adminTitle">Overview</h1>
+            </div>
+            <button id="logoutButton" class="button secondary" type="button">Logout</button>
+          </header>
+
+          <section class="admin-tab-panel active" data-panel="overview">
+            <div class="metric-grid">
+              <article><strong id="metricEvents">0</strong><span>Events</span></article>
+              <article><strong id="metricGallery">0</strong><span>Gallery images</span></article>
+              <article><strong id="metricPending">0</strong><span>Pending members</span></article>
+              <article><strong id="metricContacts">0</strong><span>Messages</span></article>
+            </div>
+            <div id="recentActivity" class="admin-list"></div>
+          </section>
+
+          <section class="admin-tab-panel" data-panel="site">
+            <form id="siteForm" class="admin-form">
+              <label>Club name<input name="clubName"></label>
+              <label>Tagline<input name="tagline"></label>
+              <label>Email<input name="email"></label>
+              <label>Phone<input name="phone"></label>
+              <label class="full">Address<textarea name="address" rows="2"></textarea></label>
+              <label class="full">About<textarea name="about" rows="4"></textarea></label>
+              <label class="full">Vision<textarea name="vision" rows="3"></textarea></label>
+              <label class="full">Mission<textarea name="mission" rows="3"></textarea></label>
+              <label class="full">Goals, one per line<textarea name="goals" rows="5"></textarea></label>
+              <button class="button primary" type="submit">Save Club Info</button>
+              <p id="siteMessage" class="form-message"></p>
+            </form>
+          </section>
+
+          <section class="admin-tab-panel" data-panel="events">
+            <form id="eventForm" class="admin-form">
+              <label>Title<input name="title" required></label>
+              <label>Date<input name="date" type="date" required></label>
+              <label>Time<input name="time" type="time"></label>
+              <label>Location<input name="location" required></label>
+              <label class="full">Summary<textarea name="summary" rows="3"></textarea></label>
+              <button class="button primary" type="submit">Add Event</button>
+              <p id="eventMessage" class="form-message"></p>
+            </form>
+            <div id="adminEvents" class="admin-list"></div>
+          </section>
+
+          <section class="admin-tab-panel" data-panel="gallery">
+            <form id="galleryForm" class="admin-form">
+              <label>Image title<input name="title" required></label>
+              <label>Category
+                <select name="category">
+                  <option value="general">General</option>
+                  <option value="event">Event wise</option>
+                </select>
+              </label>
+              <label>Event<select name="eventId" id="galleryEventSelect"></select></label>
+              <label>Image<input name="image" type="file" accept="image/*" required></label>
+              <button class="button primary" type="submit">Upload Image</button>
+              <p id="galleryMessage" class="form-message"></p>
+            </form>
+            <div id="adminGallery" class="admin-gallery"></div>
+          </section>
+
+          <section class="admin-tab-panel" data-panel="memberships">
+            <div id="adminMemberships" class="admin-list"></div>
+          </section>
+
+          <section class="admin-tab-panel" data-panel="contacts">
+            <div id="adminContacts" class="admin-list"></div>
+          </section>
+        </section>
+      </section>
+    </main>
+
+    <script src="/admin.js"></script>
+  </body>
+</html>

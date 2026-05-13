@@ -1,0 +1,59 @@
+{
+  "site": {
+    "clubName": "Trent Robins Cricket Club",
+    "tagline": "Built on pride, discipline, and community cricket.",
+    "email": "info@trentrobinscc.co.uk",
+    "phone": "+44 7000 000000",
+    "address": "Trent Robins Cricket Ground, Nottingham, United Kingdom",
+    "vision": "To become a respected community cricket club where players, families, and supporters grow together through sport.",
+    "mission": "To provide inclusive coaching, competitive cricket, memorable events, and a strong club culture for every member.",
+    "goals": [
+      "Develop junior and senior players through structured coaching.",
+      "Host high-quality fixtures, tournaments, and social events.",
+      "Grow membership with a transparent approval and payment process.",
+      "Create a welcoming environment for players, volunteers, and families."
+    ],
+    "about": "Trent Robins Cricket Club brings together passionate cricketers and supporters with a shared love of the game. The club celebrates commitment, sportsmanship, and the energy of local cricket."
+  },
+  "events": [
+    {
+      "id": "event-1",
+      "title": "Summer League Opening Match",
+      "date": "2026-06-14",
+      "time": "11:00",
+      "location": "Home Ground",
+      "type": "upcoming",
+      "summary": "First home league fixture of the summer season with family seating and refreshments."
+    },
+    {
+      "id": "event-2",
+      "title": "Junior Coaching Camp",
+      "date": "2026-07-05",
+      "time": "09:30",
+      "location": "Training Nets",
+      "type": "upcoming",
+      "summary": "Skills-focused coaching for young players covering batting, bowling, and match awareness."
+    },
+    {
+      "id": "event-3",
+      "title": "Awards Night",
+      "date": "2026-03-22",
+      "time": "18:30",
+      "location": "Club Hall",
+      "type": "past",
+      "summary": "A celebration of standout performances, volunteers, and the season's club milestones."
+    }
+  ],
+  "gallery": [
+    {
+      "id": "gallery-1",
+      "title": "Club Crest",
+      "category": "general",
+      "eventId": "",
+      "image": "/assets/trent-robins-logo.jpeg",
+      "uploadedAt": "2026-05-13T20:45:00.000Z"
+    }
+  ],
+  "memberships": [],
+  "contacts": []
+}
