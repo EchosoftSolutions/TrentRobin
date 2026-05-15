@@ -133,26 +133,47 @@ function renderGallery() {
 
 function renderMemberships() {
   const memberships = adminState.data.memberships;
-  $("#adminMemberships").innerHTML = memberships.length ? memberships.map(item => `
-    <article class="admin-item">
-      <div>
-        <h3>${escapeHtml(item.name)}</h3>
-        <p>${escapeHtml(item.email)} | ${escapeHtml(item.phone)}</p>
-        <p>${escapeHtml(item.membershipType)} | ${escapeHtml(item.ageGroup)} | ${escapeHtml(item.cricketRole)}</p>
-        <p>${escapeHtml(item.message)}</p>
-        <p>Status: <span class="status ${escapeHtml(item.status)}">${escapeHtml(item.status.replaceAll("_", " "))}</span></p>
-        ${item.receipt ? `<p>Receipt: <a href="${item.receipt.file}" download="${escapeHtml(item.receipt.fileName)}">${escapeHtml(item.receipt.fileName)}</a></p>` : ""}
-      </div>
-      <div class="admin-actions">
-        <button class="approve" type="button" data-member-status="${escapeHtml(item.id)}" data-status="approved_pending_receipt">Approve</button>
-        <button class="danger" type="button" data-member-status="${escapeHtml(item.id)}" data-status="rejected">Reject</button>
-        <label class="receipt-upload">
-          <span>Receipt</span>
-          <input type="file" accept="image/*,.pdf" data-receipt="${escapeHtml(item.id)}">
-        </label>
-      </div>
-    </article>
-  `).join("") : `<div class="empty-state">No membership applications yet.</div>`;
+  $("#adminMemberships").innerHTML = memberships.length ? memberships.map(item => {
+    const isCompleted = item.status === "completed";
+    const isRejected = item.status === "rejected";
+    const isCancelled = item.status === "cancelled";
+    const isClosed = isCompleted || isRejected || isCancelled;
+    const approveDisabled = !item.receipt || isClosed;
+    const closeDisabled = isClosed;
+    const approveTitle = !item.receipt ? "Upload receipt before approving" : "";
+    return `
+      <article class="admin-item membership-item">
+        <div>
+          <h3>${escapeHtml(item.name)}</h3>
+          <p>${escapeHtml(item.email)} | ${escapeHtml(item.phone)}</p>
+          <p>${escapeHtml(item.membershipType)} | ${escapeHtml(item.ageGroup)}</p>
+          ${item.memberPhoto ? `
+            <figure class="member-photo-preview">
+              <img src="${item.memberPhoto.file}" alt="${escapeHtml(item.name)} member photo">
+              <figcaption>${escapeHtml(item.memberPhoto.fileName)}</figcaption>
+            </figure>
+          ` : ""}
+          <p>${escapeHtml(item.message)}</p>
+          <p>Status: <span class="status ${escapeHtml(item.status)}">${escapeHtml(item.status.replaceAll("_", " "))}</span></p>
+          ${item.adminNotes ? `<p>Reason: ${escapeHtml(item.adminNotes)}</p>` : ""}
+          ${item.receipt ? `<p>Receipt: <a href="${item.receipt.file}" download="${escapeHtml(item.receipt.fileName)}">${escapeHtml(item.receipt.fileName)}</a></p>` : `<p>Receipt: not uploaded</p>`}
+        </div>
+        <div class="admin-actions">
+          <button class="approve" type="button" data-member-status="${escapeHtml(item.id)}" data-status="completed" ${approveDisabled ? "disabled" : ""} title="${approveTitle}">Approve</button>
+          <button class="danger" type="button" data-member-status="${escapeHtml(item.id)}" data-status="rejected" ${closeDisabled ? "disabled" : ""}>Reject</button>
+          <button type="button" data-member-status="${escapeHtml(item.id)}" data-status="cancelled" ${closeDisabled ? "disabled" : ""}>Cancel</button>
+          <label class="status-reason">
+            <span>Reason</span>
+            <textarea rows="3" data-status-reason="${escapeHtml(item.id)}" placeholder="Required for reject or cancel" ${closeDisabled ? "disabled" : ""}></textarea>
+          </label>
+          <label class="receipt-upload">
+            <span>Receipt</span>
+            <input type="file" accept="image/*,.pdf" data-receipt="${escapeHtml(item.id)}" ${isClosed ? "disabled" : ""}>
+          </label>
+        </div>
+      </article>
+    `;
+  }).join("") : `<div class="empty-state">No membership applications yet.</div>`;
 }
 
 function renderContacts() {
@@ -282,9 +303,24 @@ function bindDelegatedActions() {
 
     const memberStatus = event.target.closest("[data-member-status]");
     if (memberStatus) {
+      const payload = { status: memberStatus.dataset.status };
+      if (["rejected", "cancelled"].includes(payload.status)) {
+        const reasonInput = document.querySelector(`[data-status-reason="${CSS.escape(memberStatus.dataset.memberStatus)}"]`);
+        const reason = reasonInput ? reasonInput.value.trim() : "";
+        if (!reason) {
+          if (reasonInput) {
+            reasonInput.setCustomValidity("Reason is required for reject or cancel.");
+            reasonInput.reportValidity();
+            reasonInput.focus();
+          }
+          return;
+        }
+        reasonInput.setCustomValidity("");
+        payload.adminNotes = reason.trim();
+      }
       await adminApi(`/api/admin/memberships/${memberStatus.dataset.memberStatus}/status`, {
         method: "PUT",
-        body: JSON.stringify({ status: memberStatus.dataset.status })
+        body: JSON.stringify(payload)
       });
       await loadDashboard();
       return;

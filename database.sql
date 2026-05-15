@@ -45,6 +45,8 @@ CREATE TABLE IF NOT EXISTS memberships (
   age_group VARCHAR(80),
   membership_type VARCHAR(120) NOT NULL,
   cricket_role VARCHAR(160),
+  member_photo LONGTEXT NULL,
+  member_photo_name VARCHAR(220) NULL,
   message TEXT,
   status VARCHAR(40) NOT NULL DEFAULT 'pending',
   submitted_at DATETIME NOT NULL,

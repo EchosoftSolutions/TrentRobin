@@ -29,6 +29,15 @@ function setText(selector, value) {
   if (element) element.textContent = value || "";
 }
 
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
 async function api(path, options = {}) {
   const response = await fetch(path, {
     headers: { "Content-Type": "application/json" },
@@ -144,8 +153,16 @@ function bindForms() {
       const form = event.currentTarget;
       const message = $("#membershipMessage");
       const payload = Object.fromEntries(new FormData(form).entries());
+      const photo = form.memberPhoto.files[0];
+      delete payload.memberPhoto;
       if (message) message.textContent = "Submitting...";
       try {
+        if (photo) {
+          payload.memberPhoto = {
+            file: await fileToDataUrl(photo),
+            fileName: photo.name
+          };
+        }
         await api("/api/memberships", {
           method: "POST",
           body: JSON.stringify(payload)

@@ -159,6 +159,18 @@ function readSeedData() {
   return JSON.parse(fs.readFileSync(SEED_PATH, "utf8"));
 }
 
+async function ensureColumn(table, column, definition) {
+  const [rows] = await pool.query(
+    `SELECT COUNT(*) AS count
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+    [MYSQL_DATABASE, table, column]
+  );
+  if (rows[0].count === 0) {
+    await pool.query(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
 async function initializeDatabase() {
   const serverConnection = await mysql.createConnection({
     host: MYSQL_HOST,
@@ -234,6 +246,8 @@ async function ensureSchema() {
       age_group VARCHAR(80),
       membership_type VARCHAR(120) NOT NULL,
       cricket_role VARCHAR(160),
+      member_photo LONGTEXT NULL,
+      member_photo_name VARCHAR(220) NULL,
       message TEXT,
       status VARCHAR(40) NOT NULL DEFAULT 'pending',
       submitted_at DATETIME NOT NULL,
@@ -244,6 +258,8 @@ async function ensureSchema() {
       admin_notes TEXT
     )
   `);
+  await ensureColumn("memberships", "member_photo", "LONGTEXT NULL");
+  await ensureColumn("memberships", "member_photo_name", "VARCHAR(220) NULL");
   await pool.query(`
     CREATE TABLE IF NOT EXISTS contacts (
       id VARCHAR(80) NOT NULL PRIMARY KEY,
@@ -341,6 +357,12 @@ function mapMembership(row) {
     ageGroup: row.age_group || "",
     membershipType: row.membership_type,
     cricketRole: row.cricket_role || "",
+    memberPhoto: row.member_photo
+      ? {
+          file: row.member_photo,
+          fileName: row.member_photo_name || "member-photo"
+        }
+      : null,
     message: row.message || "",
     status: row.status,
     submittedAt: isoDateTime(row.submitted_at),
@@ -516,6 +538,7 @@ async function insertMembership(membership) {
     ageGroup: cleanString(membership.ageGroup),
     membershipType: cleanString(membership.membershipType),
     cricketRole: cleanString(membership.cricketRole),
+    memberPhoto: membership.memberPhoto || null,
     message: cleanString(membership.message),
     status: cleanString(membership.status) || "pending",
     submittedAt: membership.submittedAt || new Date().toISOString(),
@@ -525,8 +548,8 @@ async function insertMembership(membership) {
   };
   await pool.query(
     `INSERT INTO memberships
-      (id, name, email, phone, age_group, membership_type, cricket_role, message, status, submitted_at, approved_at, receipt_file, receipt_file_name, receipt_uploaded_at, admin_notes)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (id, name, email, phone, age_group, membership_type, cricket_role, member_photo, member_photo_name, message, status, submitted_at, approved_at, receipt_file, receipt_file_name, receipt_uploaded_at, admin_notes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       item.id,
       item.name,
@@ -535,6 +558,8 @@ async function insertMembership(membership) {
       item.ageGroup,
       item.membershipType,
       item.cricketRole,
+      item.memberPhoto ? item.memberPhoto.file : null,
+      item.memberPhoto ? item.memberPhoto.fileName : null,
       item.message,
       item.status,
       mysqlDateTime(item.submittedAt),
@@ -551,7 +576,9 @@ async function insertMembership(membership) {
 async function updateMembershipStatus(id, status, adminNotes) {
   const current = await getMembershipById(id);
   if (!current) return null;
-  const approvedAt = status === "approved_pending_receipt" && !current.approvedAt ? new Date().toISOString() : current.approvedAt;
+  const approvedAt = ["approved_pending_receipt", "completed"].includes(status) && !current.approvedAt
+    ? new Date().toISOString()
+    : current.approvedAt;
   await pool.query(
     "UPDATE memberships SET status = ?, admin_notes = ?, approved_at = ? WHERE id = ?",
     [status, cleanString(adminNotes), approvedAt ? mysqlDateTime(approvedAt) : null, id]
@@ -563,7 +590,7 @@ async function updateMembershipReceipt(id, receipt) {
   const current = await getMembershipById(id);
   if (!current) return null;
   await pool.query(
-    "UPDATE memberships SET status = 'completed', receipt_file = ?, receipt_file_name = ?, receipt_uploaded_at = ? WHERE id = ?",
+    "UPDATE memberships SET receipt_file = ?, receipt_file_name = ?, receipt_uploaded_at = ? WHERE id = ?",
     [receipt.file, receipt.fileName, mysqlDateTime(receipt.uploadedAt), id]
   );
   return getMembershipById(id);
@@ -631,6 +658,12 @@ async function handleApi(req, res, pathname) {
         ageGroup: cleanString(body.ageGroup),
         membershipType: cleanString(body.membershipType),
         cricketRole: cleanString(body.cricketRole),
+        memberPhoto: body.memberPhoto
+          ? {
+              file: cleanString(body.memberPhoto.file),
+              fileName: cleanString(body.memberPhoto.fileName) || "member-photo"
+            }
+          : null,
         message: cleanString(body.message),
         status: "pending",
         submittedAt: new Date().toISOString(),
@@ -640,6 +673,10 @@ async function handleApi(req, res, pathname) {
       };
       if (!membership.name || !membership.email || !membership.phone || !membership.membershipType) {
         sendError(res, 400, "Name, email, phone, and membership type are required.");
+        return;
+      }
+      if (membership.memberPhoto && !membership.memberPhoto.file.startsWith("data:image/")) {
+        sendError(res, 400, "Member photo must be an image file.");
         return;
       }
       await insertMembership(membership);
@@ -790,17 +827,26 @@ async function handleApi(req, res, pathname) {
       const memberStatusMatch = pathname.match(/^\/api\/admin\/memberships\/([^/]+)\/status$/);
       if (memberStatusMatch && req.method === "PUT") {
         const body = await readBody(req);
-        const allowed = ["pending", "approved_pending_receipt", "completed", "rejected"];
+        const allowed = ["pending", "approved_pending_receipt", "completed", "rejected", "cancelled"];
         const status = cleanString(body.status);
         if (!allowed.includes(status)) {
           sendError(res, 400, "Invalid membership status.");
           return;
         }
-        const membership = await updateMembershipStatus(memberStatusMatch[1], status, body.adminNotes);
-        if (!membership) {
+        const current = await getMembershipById(memberStatusMatch[1]);
+        if (!current) {
           sendError(res, 404, "Membership application not found.");
           return;
         }
+        if (["approved_pending_receipt", "completed"].includes(status) && !current.receipt) {
+          sendError(res, 400, "Upload the treasurer receipt before approving this member.");
+          return;
+        }
+        if (["rejected", "cancelled"].includes(status) && !cleanString(body.adminNotes)) {
+          sendError(res, 400, "Reason is required.");
+          return;
+        }
+        const membership = await updateMembershipStatus(memberStatusMatch[1], status, body.adminNotes);
         sendJson(res, 200, { membership });
         return;
       }

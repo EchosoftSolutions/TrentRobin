@@ -44,21 +44,22 @@
           <label>Phone<input name="phone" required></label>
           <label>Age group
             <select name="ageGroup">
-              <option>Adult</option>
-              <option>Junior</option>
-              <option>Family</option>
+              <option>18 - 25</option>
+              <option>26 - 35</option>
+              <option>36 - 40</option>
+              <option>41 - 50</option>
+              <option>51 - 60</option>
+              <option>Skip Age</option>
             </select>
           </label>
           <label>Membership type
             <select name="membershipType" required>
               <option value="">Select membership</option>
-              <option>Playing Member</option>
-              <option>Junior Player</option>
-              <option>Social Member</option>
-              <option>Volunteer</option>
+              <option>Ordinary Member</option>
+              <option>Volunteer Member</option>
             </select>
           </label>
-          <label>Cricket role<input name="cricketRole" placeholder="Batter, bowler, all-rounder, supporter"></label>
+          <label>Member photo <input name="memberPhoto" type="file" accept="image/*"></label>
           <label class="full">Message<textarea name="message" rows="4" placeholder="Tell us briefly about your cricket interest"></textarea></label>
           <button class="button primary" type="submit">Submit Application</button>
           <p id="membershipMessage" class="form-message" role="status"></p>

@@ -54,6 +54,22 @@
       "uploadedAt": "2026-05-13T20:45:00.000Z"
     }
   ],
-  "memberships": [],
+  "memberships": [
+    {
+      "id": "member-1778707331146-377cba",
+      "name": "Nilusha Rajapakshage",
+      "email": "nilushaniro@gmail.com",
+      "phone": "07985211698",
+      "ageGroup": "Adult",
+      "membershipType": "Playing Member",
+      "cricketRole": "h",
+      "message": "h",
+      "status": "pending",
+      "submittedAt": "2026-05-13T21:22:11.146Z",
+      "approvedAt": "",
+      "receipt": null,
+      "adminNotes": ""
+    }
+  ],
   "contacts": []
 }
