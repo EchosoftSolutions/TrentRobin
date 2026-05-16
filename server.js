@@ -3,11 +3,31 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const mysql = require("mysql2/promise");
+const nodemailer = require("nodemailer");
+
+function loadEnvFile(filePath) {
+  if (!fs.existsSync(filePath)) return;
+  const lines = fs.readFileSync(filePath, "utf8").split(/\r?\n/);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#") || !trimmed.includes("=")) continue;
+    const index = trimmed.indexOf("=");
+    const key = trimmed.slice(0, index).trim();
+    const rawValue = trimmed.slice(index + 1).trim();
+    const value = rawValue.replace(/^["']|["']$/g, "");
+    if (key && process.env[key] === undefined) {
+      process.env[key] = value;
+    }
+  }
+}
+
+loadEnvFile(path.join(__dirname, ".env"));
 
 const PORT = process.env.PORT || 3000;
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, "public");
 const GALLERY_UPLOAD_DIR = path.join(PUBLIC_DIR, "uploads", "gallery");
+const MEMBER_UPLOAD_DIR = path.join(PUBLIC_DIR, "uploads", "members");
 const SEED_PATH = path.join(ROOT, "data", "db.json");
 const ADMIN_USER = process.env.ADMIN_USER || "admin";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "ChangeMe2026!";
@@ -16,8 +36,15 @@ const MYSQL_PORT = Number(process.env.MYSQL_PORT || 3306);
 const MYSQL_USER = process.env.MYSQL_USER || "root";
 const MYSQL_PASSWORD = process.env.MYSQL_PASSWORD || "";
 const MYSQL_DATABASE = process.env.MYSQL_DATABASE || "trent_robins_cc";
+const SMTP_HOST = process.env.SMTP_HOST || "";
+const SMTP_PORT = Number(process.env.SMTP_PORT || 587);
+const SMTP_SECURE = process.env.SMTP_SECURE === "true";
+const SMTP_USER = process.env.SMTP_USER || "";
+const SMTP_PASSWORD = process.env.SMTP_PASSWORD || "";
+const EMAIL_FROM = process.env.EMAIL_FROM || SMTP_USER || "Trent Robins Cricket Club <no-reply@trentrobinscc.co.uk>";
 const sessions = new Set();
 let pool;
+let mailer;
 
 const mimeTypes = {
   ".html": "text/html; charset=utf-8",
@@ -94,6 +121,89 @@ function cleanString(value) {
   return String(value || "").trim();
 }
 
+function emailEnabled() {
+  return Boolean(SMTP_HOST && SMTP_USER && SMTP_PASSWORD);
+}
+
+function getMailer() {
+  if (!mailer) {
+    mailer = nodemailer.createTransport({
+      host: SMTP_HOST,
+      port: SMTP_PORT,
+      secure: SMTP_SECURE,
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 10000,
+      auth: {
+        user: SMTP_USER,
+        pass: SMTP_PASSWORD
+      }
+    });
+  }
+  return mailer;
+}
+
+async function sendEmail({ to, subject, text }) {
+  if (!emailEnabled()) {
+    const message = "SMTP settings are not configured.";
+    console.log(`Email skipped for ${to}: ${message}`);
+    return { sent: false, message };
+  }
+  try {
+    await getMailer().sendMail({
+      from: EMAIL_FROM,
+      to,
+      subject,
+      text
+    });
+    return { sent: true, message: "Email sent successfully." };
+  } catch (error) {
+    console.error(`Email failed for ${to}: ${error.message}`);
+    return { sent: false, message: error.message };
+  }
+}
+
+function membershipStatusText(status) {
+  const labels = {
+    completed: "approved",
+    approved_pending_receipt: "approved",
+    rejected: "rejected",
+    cancelled: "cancelled"
+  };
+  return labels[status] || status.replaceAll("_", " ");
+}
+
+async function sendMembershipApplicationEmail(membership) {
+  return sendEmail({
+    to: membership.email,
+    subject: "Membership application received",
+    text: `Dear ${membership.name},
+
+Thank you for applying for Trent Robins Cricket Club membership.
+
+We have received your application for ${membership.membershipType}. The admin team will review it and contact you with the next update.
+
+Regards,
+Trent Robins Cricket Club`
+  });
+}
+
+async function sendMembershipStatusEmail(membership) {
+  const statusText = membershipStatusText(membership.status);
+  const reason = cleanString(membership.adminNotes);
+  const reasonText = reason ? `\n\nReason: ${reason}` : "";
+  return sendEmail({
+    to: membership.email,
+    subject: `Membership application ${statusText}`,
+    text: `Dear ${membership.name},
+
+Your Trent Robins Cricket Club membership application has been ${statusText}.${reasonText}
+
+Regards,
+Trent Robins Cricket Club`
+  });
+}
+
 function imageExtension(mimeType) {
   const extensions = {
     "image/jpeg": ".jpg",
@@ -122,6 +232,26 @@ function storeGalleryImage(id, image) {
   const filePath = path.join(GALLERY_UPLOAD_DIR, fileName);
   fs.writeFileSync(filePath, Buffer.from(match[2], "base64"));
   return `/uploads/gallery/${fileName}`;
+}
+
+function storeMemberPhoto(id, image) {
+  if (!image.startsWith("data:image/")) return image;
+
+  const match = image.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (!match) {
+    throw new Error("Member photo upload must be a base64 image.");
+  }
+
+  const extension = imageExtension(match[1]);
+  if (!extension) {
+    throw new Error("Member photo must be JPG, PNG, WEBP, or GIF.");
+  }
+
+  fs.mkdirSync(MEMBER_UPLOAD_DIR, { recursive: true });
+  const fileName = `${id}${extension}`;
+  const filePath = path.join(MEMBER_UPLOAD_DIR, fileName);
+  fs.writeFileSync(filePath, Buffer.from(match[2], "base64"));
+  return `/uploads/members/${fileName}`;
 }
 
 function eventType(date) {
@@ -563,15 +693,22 @@ async function getMembershipById(id) {
 }
 
 async function insertMembership(membership) {
+  const id = membership.id || slug("member");
+  const memberPhoto = membership.memberPhoto
+    ? {
+        file: storeMemberPhoto(id, cleanString(membership.memberPhoto.file)),
+        fileName: cleanString(membership.memberPhoto.fileName) || "member-photo"
+      }
+    : null;
   const item = {
-    id: membership.id || slug("member"),
+    id,
     name: cleanString(membership.name),
     email: cleanString(membership.email),
     phone: cleanString(membership.phone),
     ageGroup: cleanString(membership.ageGroup),
     membershipType: cleanString(membership.membershipType),
     cricketRole: cleanString(membership.cricketRole),
-    memberPhoto: membership.memberPhoto || null,
+    memberPhoto,
     message: cleanString(membership.message),
     status: cleanString(membership.status) || "pending",
     submittedAt: membership.submittedAt || new Date().toISOString(),
@@ -712,8 +849,9 @@ async function handleApi(req, res, pathname) {
         sendError(res, 400, "Member photo must be an image file.");
         return;
       }
-      await insertMembership(membership);
-      sendJson(res, 201, { membership: publicMembership(membership) });
+      const savedMembership = await insertMembership(membership);
+      const email = await sendMembershipApplicationEmail(savedMembership);
+      sendJson(res, 201, { membership: publicMembership(savedMembership), email });
       return;
     }
 
@@ -890,7 +1028,11 @@ async function handleApi(req, res, pathname) {
           return;
         }
         const membership = await updateMembershipStatus(memberStatusMatch[1], status, body.adminNotes);
-        sendJson(res, 200, { membership });
+        let email = { sent: false, message: "No membership status email was required." };
+        if (["approved_pending_receipt", "completed", "rejected", "cancelled"].includes(status)) {
+          email = await sendMembershipStatusEmail(membership);
+        }
+        sendJson(res, 200, { membership, email });
         return;
       }
 

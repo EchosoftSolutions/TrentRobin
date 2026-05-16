@@ -163,12 +163,16 @@ function bindForms() {
             fileName: photo.name
           };
         }
-        await api("/api/memberships", {
+        const data = await api("/api/memberships", {
           method: "POST",
           body: JSON.stringify(payload)
         });
         form.reset();
-        if (message) message.textContent = "Application received. Admin approval is pending.";
+        if (message) {
+          message.textContent = data.email?.sent
+            ? "Application received. Confirmation email sent successfully."
+            : `Application received. Email not sent: ${data.email?.message || "SMTP settings are not configured."}`;
+        }
       } catch (error) {
         if (message) message.textContent = error.message;
       }

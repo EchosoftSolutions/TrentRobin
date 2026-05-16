@@ -329,6 +329,7 @@ function bindDelegatedActions() {
 
     const memberStatus = event.target.closest("[data-member-status]");
     if (memberStatus) {
+      const statusMessage = $("#membershipAdminMessage");
       const payload = { status: memberStatus.dataset.status };
       if (["rejected", "cancelled"].includes(payload.status)) {
         const reasonInput = document.querySelector(`[data-status-reason="${CSS.escape(memberStatus.dataset.memberStatus)}"]`);
@@ -344,11 +345,18 @@ function bindDelegatedActions() {
         reasonInput.setCustomValidity("");
         payload.adminNotes = reason.trim();
       }
-      await adminApi(`/api/admin/memberships/${memberStatus.dataset.memberStatus}/status`, {
+      if (statusMessage) statusMessage.textContent = "Saving membership status...";
+      const data = await adminApi(`/api/admin/memberships/${memberStatus.dataset.memberStatus}/status`, {
         method: "PUT",
         body: JSON.stringify(payload)
       });
       await loadDashboard();
+      if (statusMessage) {
+        const statusText = data.membership.status.replaceAll("_", " ");
+        statusMessage.textContent = data.email?.sent
+          ? `Membership ${statusText}. Email sent successfully.`
+          : `Membership ${statusText}. Email not sent: ${data.email?.message || "SMTP settings are not configured."}`;
+      }
       return;
     }
 

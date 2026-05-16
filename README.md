@@ -47,6 +47,30 @@ set MYSQL_PASSWORD=your-password
 set MYSQL_DATABASE=trent_robins_cc
 ```
 
+## Email Setup
+
+Membership emails are sent to the member when:
+
+- A member submits a membership application
+- Admin approves the application
+- Admin rejects the application
+- Admin cancels the application
+
+Create a `.env` file in the project root using `.env.example` as a guide:
+
+```env
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=your-email@gmail.com
+SMTP_PASSWORD=your-gmail-app-password
+EMAIL_FROM=Trent Robins Cricket Club <your-email@gmail.com>
+```
+
+For Gmail, use a Gmail app password, not the normal account password.
+
+If SMTP settings are not configured, the website still works and logs that email sending was skipped.
+
 On first startup, the app creates the tables and seeds initial club/event/gallery data from `data/db.json` if the MySQL tables are empty.
 
 ## Run
