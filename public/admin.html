@@ -87,16 +87,16 @@
 
           <section class="admin-tab-panel" data-panel="gallery">
             <form id="galleryForm" class="admin-form">
-              <label>Image title<input name="title" required></label>
               <label>Category
-                <select name="category">
+                <select name="category" id="galleryCategory">
                   <option value="general">General</option>
                   <option value="event">Event wise</option>
                 </select>
               </label>
-              <label>Event<select name="eventId" id="galleryEventSelect"></select></label>
-              <label>Image<input name="image" type="file" accept="image/*" required></label>
-              <button class="button primary" type="submit">Upload Image</button>
+              <label id="galleryGeneralNameField">General name<input name="generalName" placeholder="Enter gallery name"></label>
+              <label id="galleryEventField" hidden>Event<select name="eventId" id="galleryEventSelect"></select></label>
+              <label class="full">Images<input name="image" type="file" accept="image/*" multiple required></label>
+              <button class="button primary" type="submit">Upload Images</button>
               <p id="galleryMessage" class="form-message"></p>
             </form>
             <div id="adminGallery" class="admin-gallery"></div>

@@ -117,6 +117,19 @@ function renderEvents() {
   `).join("") : `<div class="empty-state">No events yet.</div>`;
 }
 
+function updateGalleryFields() {
+  const category = $("#galleryCategory");
+  const generalField = $("#galleryGeneralNameField");
+  const eventField = $("#galleryEventField");
+  if (!category || !generalField || !eventField) return;
+
+  const isEventWise = category.value === "event";
+  generalField.hidden = isEventWise;
+  eventField.hidden = !isEventWise;
+  generalField.querySelector("input").required = !isEventWise;
+  eventField.querySelector("select").required = isEventWise;
+}
+
 function renderGallery() {
   $("#adminGallery").innerHTML = adminState.data.gallery.length ? adminState.data.gallery.map(item => `
     <article>
@@ -270,17 +283,30 @@ function bindForms() {
   $("#galleryForm").addEventListener("submit", async event => {
     event.preventDefault();
     const form = event.currentTarget;
-    const file = form.image.files[0];
-    if (!file) return;
-    $("#galleryMessage").textContent = "Uploading...";
+    const files = Array.from(form.image.files);
+    if (!files.length) return;
     const payload = Object.fromEntries(new FormData(form).entries());
-    payload.image = await fileToDataUrl(file);
-    await adminApi("/api/admin/gallery", {
-      method: "POST",
-      body: JSON.stringify(payload)
-    });
+    const selectedEvent = adminState.data.events.find(item => item.id === payload.eventId);
+    payload.title = payload.category === "event" ? selectedEvent?.title : payload.generalName;
+    if (!payload.title) {
+      $("#galleryMessage").textContent = payload.category === "event" ? "Please select an event." : "Please enter a general gallery name.";
+      return;
+    }
+    for (const [index, file] of files.entries()) {
+      $("#galleryMessage").textContent = `Uploading ${index + 1} of ${files.length}...`;
+      await adminApi("/api/admin/gallery", {
+        method: "POST",
+        body: JSON.stringify({
+          title: payload.title,
+          category: payload.category,
+          eventId: payload.category === "event" ? payload.eventId : "",
+          image: await fileToDataUrl(file)
+        })
+      });
+    }
     form.reset();
-    $("#galleryMessage").textContent = "Image uploaded.";
+    updateGalleryFields();
+    $("#galleryMessage").textContent = `${files.length} image${files.length === 1 ? "" : "s"} uploaded.`;
     await loadDashboard();
   });
 }
@@ -356,12 +382,14 @@ function bindTabs() {
   $$(".admin-tabs button").forEach(button => {
     button.addEventListener("click", () => setTab(button.dataset.tab));
   });
+  $("#galleryCategory").addEventListener("change", updateGalleryFields);
 }
 
 async function init() {
   bindTabs();
   bindForms();
   bindDelegatedActions();
+  updateGalleryFields();
   if (adminState.token) {
     try {
       await loadDashboard();

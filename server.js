@@ -7,6 +7,7 @@ const mysql = require("mysql2/promise");
 const PORT = process.env.PORT || 3000;
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, "public");
+const GALLERY_UPLOAD_DIR = path.join(PUBLIC_DIR, "uploads", "gallery");
 const SEED_PATH = path.join(ROOT, "data", "db.json");
 const ADMIN_USER = process.env.ADMIN_USER || "admin";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "ChangeMe2026!";
@@ -27,6 +28,7 @@ const mimeTypes = {
   ".jpg": "image/jpeg",
   ".png": "image/png",
   ".webp": "image/webp",
+  ".gif": "image/gif",
   ".svg": "image/svg+xml",
   ".ico": "image/x-icon"
 };
@@ -48,7 +50,7 @@ function readBody(req) {
     let body = "";
     req.on("data", chunk => {
       body += chunk;
-      if (body.length > 20 * 1024 * 1024) {
+      if (body.length > 80 * 1024 * 1024) {
         reject(new Error("Request body is too large."));
         req.destroy();
       }
@@ -90,6 +92,36 @@ function requireAdmin(req, res) {
 
 function cleanString(value) {
   return String(value || "").trim();
+}
+
+function imageExtension(mimeType) {
+  const extensions = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+    "image/gif": ".gif"
+  };
+  return extensions[mimeType] || "";
+}
+
+function storeGalleryImage(id, image) {
+  if (!image.startsWith("data:image/")) return image;
+
+  const match = image.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (!match) {
+    throw new Error("Gallery image upload must be a base64 image.");
+  }
+
+  const extension = imageExtension(match[1]);
+  if (!extension) {
+    throw new Error("Gallery image must be JPG, PNG, WEBP, or GIF.");
+  }
+
+  fs.mkdirSync(GALLERY_UPLOAD_DIR, { recursive: true });
+  const fileName = `${id}${extension}`;
+  const filePath = path.join(GALLERY_UPLOAD_DIR, fileName);
+  fs.writeFileSync(filePath, Buffer.from(match[2], "base64"));
+  return `/uploads/gallery/${fileName}`;
 }
 
 function eventType(date) {
@@ -492,12 +524,13 @@ async function getGallery() {
 }
 
 async function insertGallery(item) {
+  const id = item.id || slug("gallery");
   const galleryItem = {
-    id: item.id || slug("gallery"),
+    id,
     title: cleanString(item.title),
     category: cleanString(item.category) || "general",
     eventId: cleanString(item.eventId),
-    image: cleanString(item.image),
+    image: storeGalleryImage(id, cleanString(item.image)),
     uploadedAt: item.uploadedAt || new Date().toISOString()
   };
   await pool.query(
@@ -795,21 +828,31 @@ async function handleApi(req, res, pathname) {
 
       if (req.method === "POST" && pathname === "/api/admin/gallery") {
         const body = await readBody(req);
-        const image = cleanString(body.image);
-        const galleryItem = {
+        const rawItems = Array.isArray(body.items) && body.items.length
+          ? body.items
+          : [{
+              title: body.title,
+              category: body.category,
+              eventId: body.eventId,
+              image: body.image
+            }];
+        const galleryItems = rawItems.map(item => ({
           id: slug("gallery"),
-          title: cleanString(body.title),
-          category: cleanString(body.category) || "general",
-          eventId: cleanString(body.eventId),
-          image,
+          title: cleanString(item.title),
+          category: cleanString(item.category) || "general",
+          eventId: cleanString(item.eventId),
+          image: cleanString(item.image),
           uploadedAt: new Date().toISOString()
-        };
-        if (!galleryItem.title || !image.startsWith("data:image/")) {
+        }));
+        if (!galleryItems.length || galleryItems.some(item => !item.title || !item.image.startsWith("data:image/"))) {
           sendError(res, 400, "Gallery title and image upload are required.");
           return;
         }
-        await insertGallery(galleryItem);
-        sendJson(res, 201, { galleryItem });
+        const savedGalleryItems = [];
+        for (const galleryItem of galleryItems) {
+          savedGalleryItems.push(await insertGallery(galleryItem));
+        }
+        sendJson(res, 201, { galleryItems: savedGalleryItems, galleryItem: savedGalleryItems[0] });
         return;
       }
 
